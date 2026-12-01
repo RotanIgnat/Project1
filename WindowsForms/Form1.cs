@@ -1,391 +1,154 @@
-﻿using ModelBloger;
-using DataAccessLayer;
-using BusinessLogic;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
-using System.Configuration;
-using Ninject;
+using Shared;
 
 namespace WindowsForms
 {
-    public partial class Form1 : Form
+    /// <summary>
+    /// Главная форма приложения, реализующая IView.
+    /// </summary>
+    public partial class Form1 : Form, IView
     {
-        //контейнер
-        private IKernel ninjectKernel = new StandardKernel(new SimpleConfigModule());
-        private readonly ILogic logic;
+        public event EventHandler? LoadRequested;
+        public event EventHandler? AddRequested;
+        public event EventHandler? EditRequested;
+        public event EventHandler<int>? DeleteRequested;
+        public event EventHandler? SortRequested;
+        public event EventHandler<string>? SortWithPriorityRequested;
+        public event EventHandler<string>? FilterRequested;
+        public event EventHandler<string>? SumRequested;
 
-        /// <summary>   
-        /// Конструктор формы: подписка на события и первичная загрузка данных.
+        /// <summary>
+        /// Конструктор формы.
         /// </summary>
-        /// <returns>Ничего не возвращает.</returns>
         public Form1()
         {
             InitializeComponent();
 
-            // Внедряем зависимость
-            logic = ninjectKernel.Get<Logic>();
+            btnAdd.Click += (s, e) => AddRequested?.Invoke(this, EventArgs.Empty);
+            btnEdit.Click += (s, e) => EditRequested?.Invoke(this, EventArgs.Empty);
+            btnDelete.Click += (s, e) =>
+            {
+                var id = GetSelectedId();
+                if (id.HasValue) DeleteRequested?.Invoke(this, id.Value);
+                else ShowError("Выберите блогера.");
+            };
+            btnSort.Click += (s, e) =>
+            {
+                string? platform = GetSelectedPlatform();
+                if (chkPriorityPlatform.Checked && !string.IsNullOrEmpty(platform))
+                    SortWithPriorityRequested?.Invoke(this, platform);
+                else if (chkPriorityPlatform.Checked && string.IsNullOrEmpty(platform))
+                    ShowError("Выберите платформу для фильтра.");
+                else if (!chkPriorityPlatform.Checked)
+                    SortRequested?.Invoke(this, EventArgs.Empty);
+            };
+            button1.Click += (s, e) =>
+            {
+                string? platform = GetSelectedPlatform();
+                if (!string.IsNullOrEmpty(platform)) SumRequested?.Invoke(this, platform);
+                else ShowError("Выберите платформу.");
+            };
 
             TableYouTubers.SelectionChanged += TableYouTubers_SelectionChanged;
-            btnAdd.Click += btnAdd_Click;
-            btnEdit.Click += btnEdit_Click;
-            btnDelete.Click += btnDelete_Click;
-            btnSort.Click += btnSort_Click;
-            button1.Click += button1_Click;
-
-            LoadData();
         }
 
         /// <summary>
-        /// Загружает список блогеров в таблицу с учётом текущего фильтра и обновляет ComboBox.
+        /// Отображает список блогеров.
         /// </summary>
-        /// <returns>Ничего не возвращает.</returns>
-        private void LoadData()
+        public void ShowBloggers(IReadOnlyList<BloggerDto> bloggers, string? currentFilter)
         {
             TableYouTubers.DataSource = null;
-            TableYouTubers.DataSource = logic.ReadTable().ToList();
+            TableYouTubers.DataSource = bloggers.ToList();
             TableYouTubers.AutoGenerateColumns = true;
             TableYouTubers.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
 
-            RenameColumns();
+            if (TableYouTubers.Columns["Id"] != null) TableYouTubers.Columns["Id"].HeaderText = "ID";
+            if (TableYouTubers.Columns["Name"] != null) TableYouTubers.Columns["Name"].HeaderText = "Имя";
+            if (TableYouTubers.Columns["Subscribers"] != null) TableYouTubers.Columns["Subscribers"].HeaderText = "Подписчики";
+            if (TableYouTubers.Columns["Platform"] != null) TableYouTubers.Columns["Platform"].HeaderText = "Платформа";
+            if (TableYouTubers.Columns["Topic"] != null) TableYouTubers.Columns["Topic"].HeaderText = "Тема";
 
-            if (TableYouTubers.Rows.Count > 0)
-            {
-                TableYouTubers.Rows[0].Selected = true;
-            }
-            else
-            {
-                ClearFields();
-            }
+            this.Text = currentFilter != null ? $"Блогеры (Фильтр: {currentFilter})" : "Блогеры";
 
-            UpdatePlatformList();
+            if (TableYouTubers.Rows.Count > 0) TableYouTubers.Rows[0].Selected = true;
         }
 
         /// <summary>
-        /// Обновляет список платформ в ComboBox по полному списку блогеров.
+        /// Заполняет список доступных платформ.
         /// </summary>
-        /// <returns>Ничего не возвращает.</returns>
-        private void UpdatePlatformList()
+        public void FillPlatforms(IEnumerable<string> platforms)
         {
-            string oldChoice = cmbSortPlatform.SelectedItem as string;
-
+            string? oldChoice = cmbSortPlatform.SelectedItem as string;
             cmbSortPlatform.Items.Clear();
 
-            foreach (Blogger b in logic.GetAllBloggers())
-            {
-                if (!cmbSortPlatform.Items.Contains(b.Platform))
-                {
-                    cmbSortPlatform.Items.Add(b.Platform);
-                }
-            }
+            foreach (var p in platforms)
+                cmbSortPlatform.Items.Add(p);
 
             if (oldChoice != null && cmbSortPlatform.Items.Contains(oldChoice))
-            {
                 cmbSortPlatform.SelectedItem = oldChoice;
-            }
             else if (cmbSortPlatform.Items.Count > 0)
-            {
                 cmbSortPlatform.SelectedIndex = 0;
+        }
+
+        /// <summary>
+        /// Показывает сообщение.
+        /// </summary>
+        public void ShowMessage(string message) => MessageBox.Show(message, "Информация", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+        /// <summary>
+        /// Показывает ошибку.
+        /// </summary>
+        public void ShowError(string error) => MessageBox.Show(error, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+        /// <summary>
+        /// Получает данные, введенные пользователем.
+        /// </summary>
+        public BloggerDto GetInputData()
+        {
+            int.TryParse(textBoxSubscribers.Text, out int subs);
+            return new BloggerDto
+            {
+                Name = textName.Text.Trim(),
+                Subscribers = subs,
+                Platform = textBoxPlatform.Text.Trim(),
+                Topic = textBoxTopic.Text.Trim()
+            };
+        }
+
+        /// <summary>
+        /// Получает ID выбранного блогера.
+        /// </summary>
+        public int? GetSelectedId()
+        {
+            if (TableYouTubers.CurrentRow?.DataBoundItem is BloggerDto dto) return dto.Id;
+            return null;
+        }
+
+        /// <summary>
+        /// Получает выбранную платформу.
+        /// </summary>
+        public string? GetSelectedPlatform() => cmbSortPlatform.SelectedItem as string;
+
+        /// <summary>
+        /// Обработчик смены выделенной строки в таблице.
+        /// </summary>
+        private void TableYouTubers_SelectionChanged(object? sender, EventArgs e)
+        {
+            if (TableYouTubers.CurrentRow?.DataBoundItem is BloggerDto b)
+            {
+                textName.Text = b.Name;
+                textBoxSubscribers.Text = b.Subscribers.ToString();
+                textBoxPlatform.Text = b.Platform;
+                textBoxTopic.Text = b.Topic;
             }
         }
 
         /// <summary>
-        /// Переименовывает заголовки колонок таблицы на русские.
+        /// Обработчик изменения галочки приоритета платформы.
         /// </summary>
-        /// <returns>Ничего не возвращает.</returns>
-        private void RenameColumns()
-        {
-            SetHeader("Id", "ID");
-            SetHeader("Name", "Имя");
-            SetHeader("Subscribers", "Подписчики");
-            SetHeader("Platform", "Платформа");
-            SetHeader("Topic", "Тема");
-        }
-
-        /// <summary>
-        /// Меняет заголовок указанной колонки, если она существует.
-        /// </summary>
-        /// <param name="columnName">Имя колонки.</param>
-        /// <param name="headerText">Новый заголовок.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void SetHeader(string columnName, string headerText)
-        {
-            if (TableYouTubers.Columns[columnName] != null)
-            {
-                TableYouTubers.Columns[columnName].HeaderText = headerText;
-            }
-        }
-
-        /// <summary>
-        /// Очищает все поля ввода на форме.
-        /// </summary>
-        /// <returns>Ничего не возвращает.</returns>
-        private void ClearFields()
-        {
-            textName.Clear();
-            textBoxSubscribers.Clear();
-            textBoxPlatform.Clear();
-            textBoxTopic.Clear();
-        }
-
-        /// <summary>
-        /// Читает и проверяет поля ввода. Возвращает false при ошибке.
-        /// </summary>
-        /// <param name="name">Имя блогера.</param>
-        /// <param name="subs">Количество подписчиков.</param>
-        /// <param name="platform">Платформа.</param>
-        /// <param name="topic">Тематика.</param>
-        /// <returns>true — если все поля корректны, иначе false.</returns>
-        private bool TryReadFields(out string name, out int subs, out string platform, out string topic)
-        {
-            name = textName.Text.Trim();
-            platform = textBoxPlatform.Text.Trim();
-            topic = textBoxTopic.Text.Trim();
-            subs = 0;
-
-            if (name == "" || platform == "" || topic == "")
-            {
-                MessageBox.Show("Заполните все поля.");
-                return false;
-            }
-
-            if (!int.TryParse(textBoxSubscribers.Text, out subs) || subs < 0)
-            {
-                MessageBox.Show("Подписчики должны быть целым числом (и не отрицательным).");
-                return false;
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// Обработчик смены выделенной строки: переносит данные блогера в поля ввода.
-        /// </summary>
-        /// <param name="sender">Источник события.</param>
-        /// <param name="e">Параметры события.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void TableYouTubers_SelectionChanged(object sender, EventArgs e)
-        {
-            if (TableYouTubers.CurrentRow == null)
-            {
-                return;
-            }
-
-            Blogger b = TableYouTubers.CurrentRow.DataBoundItem as Blogger;
-            if (b == null)
-            {
-                return;
-            }
-
-            textName.Text = b.Name;
-            textBoxSubscribers.Text = b.Subscribers.ToString();
-            textBoxPlatform.Text = b.Platform;
-            textBoxTopic.Text = b.Topic;
-        }
-
-        /// <summary>
-        /// Добавляет нового блогера с автоматически сгенерированным ID.
-        /// </summary>
-        /// <param name="sender">Источник события.</param>
-        /// <param name="e">Параметры события.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void btnAdd_Click(object sender, EventArgs e)
-        {
-            string name, platform, topic;
-            int subs;
-
-            if (!TryReadFields(out name, out subs, out platform, out topic))
-            {
-                return;
-            }
-
-            int newId = 1;
-            if (logic.GetAllBloggers().Count > 0)
-            {
-                newId = logic.GetAllBloggers().Max(b => b.Id) + 1;
-            }
-
-            platform = NormalizePlatform(platform);
-
-            Blogger newBlogger = new Blogger(newId, name, subs, platform, topic);
-            logic.AddBlogger(newBlogger);
-
-            LoadData();
-            ClearFields();
-        }
-
-        /// <summary>
-        /// Изменяет выбранного в таблице блогера.
-        /// </summary>
-        /// <param name="sender">Источник события.</param>
-        /// <param name="e">Параметры события.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void btnEdit_Click(object sender, EventArgs e)
-        {
-            if (TableYouTubers.CurrentRow == null)
-            {
-                MessageBox.Show("Сначала выберите блогера в таблице.");
-                return;
-            }
-
-            Blogger selected = TableYouTubers.CurrentRow.DataBoundItem as Blogger;
-            if (selected == null)
-            {
-                return;
-            }
-
-            string name, platform, topic;
-            int subs;
-
-            if (!TryReadFields(out name, out subs, out platform, out topic))
-            {
-                return;
-            }
-
-            platform = NormalizePlatform(platform);
-
-            logic.Change(name, selected.Id, subs, platform, topic);
-            LoadData();
-        }
-
-        /// <summary>
-        /// Удаляет выбранного блогера после подтверждения.
-        /// </summary>
-        /// <param name="sender">Источник события.</param>
-        /// <param name="e">Параметры события.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void btnDelete_Click(object sender, EventArgs e)
-        {
-            if (TableYouTubers.CurrentRow == null)
-            {
-                MessageBox.Show("Сначала выберите блогера в таблице.");
-                return;
-            }
-
-            Blogger selected = TableYouTubers.CurrentRow.DataBoundItem as Blogger;
-            if (selected == null)
-            {
-                return;
-            }
-
-            string question = "Удалить блогера \"" + selected.Name + "\"?";
-            DialogResult answer = MessageBox.Show(question, "Подтверждение",
-                MessageBoxButtons.YesNo);
-
-            if (answer != DialogResult.Yes)
-            {
-                return;
-            }
-
-            logic.RemoveBlogger(selected.Id);
-            LoadData();
-            ClearFields();
-        }
-
-        /// <summary>
-        /// Применяет сортировку или фильтрацию в зависимости от состояния галочек.
-        /// </summary>
-        /// <param name="sender">Источник события.</param>
-        /// <param name="e">Параметры события.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void btnSort_Click(object sender, EventArgs e)
-        {
-            bool bySubs = chkSortSubs.Checked;
-            bool byPlatform = chkPriorityPlatform.Checked;
-
-            if (!bySubs && !byPlatform)
-            {
-                MessageBox.Show("Отметьте хотя бы одну галочку.");
-                return;
-            }
-
-            if (bySubs && byPlatform)
-            {
-                string platform = cmbSortPlatform.SelectedItem as string;
-                if (string.IsNullOrWhiteSpace(platform))
-                {
-                    MessageBox.Show("Выберите платформу из списка.");
-                    return;
-                }
-
-                logic.SortSubscribersWithPlatformPriority(platform);
-                LoadData();
-            }
-            else if (byPlatform)
-            {
-                string platform = cmbSortPlatform.SelectedItem as string;
-                if (string.IsNullOrWhiteSpace(platform))
-                {
-                    MessageBox.Show("Выберите платформу из списка.");
-                    return;
-                }
-
-                logic.FilterByPlatform(platform);
-                LoadData();
-            }
-            else
-            {
-                logic.SortSubscribers();
-                LoadData();
-            }
-        }
-
-        /// <summary>
-        /// Показывает сумму подписчиков для платформы, выбранной в ComboBox.
-        /// </summary>
-        /// <param name="sender">Источник события.</param>
-        /// <param name="e">Параметры события.</param>
-        /// <returns>Ничего не возвращает.</returns>
-        private void button1_Click(object sender, EventArgs e)
-        {
-            string platform = cmbSortPlatform.SelectedItem as string;
-
-            if (platform == null || platform == "")
-            {
-                MessageBox.Show("Выберите платформу из списка.");
-                return;
-            }
-
-            long total = logic.GetSubscribersByPlatform(platform);
-
-            MessageBox.Show(
-                "Платформа \"" + platform + "\": " + total.ToString("N0") + " подписчиков всего.",
-                "Сумма подписчиков",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-        }
-
-        /// <summary>
-        /// Возвращает "правильное" написание платформы.
-        /// Если такая платформа уже есть у других блогеров — возвращает её написание.
-        /// Иначе возвращает строку как есть.
-        /// </summary>
-        /// <param name="input">Строка, введённая пользователем.</param>
-        /// <returns>Нормализованное название платформы или исходную строку без пробелов.</returns>
-        private string NormalizePlatform(string input)
-        {
-            if (string.IsNullOrWhiteSpace(input))
-            {
-                return input;
-            }
-
-            string trimmed = input.Trim();
-
-            foreach (Blogger b in logic.GetAllBloggers())
-            {
-                if (b.Platform.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
-                {
-                    return b.Platform;
-                }
-            }
-
-            return trimmed;
-        }
-
-        private void chkPriorityPlatform_CheckedChanged(object sender, EventArgs e)
-        {
-
-        }
+        private void chkPriorityPlatform_CheckedChanged(object sender, EventArgs e) { }
     }
 }

@@ -5,6 +5,8 @@
   </Project>
   <Project Path="DataAccessLayer/DataAccessLayer.csproj" Id="761791f3-bf80-4f57-9dee-a4340c5535ef" />
   <Project Path="ModelBloger/ModelBloger.csproj" />
+  <Project Path="Presenter/Presenter.csproj" Id="7dbd183d-863d-4257-a8b9-b95d6ffcbe92" />
+  <Project Path="Shared/Shared.csproj" Id="0ab67d04-7e98-4d08-990a-3d85e692da77" />
   <Project Path="WindowsForms/WindowsForms.csproj" Id="2ad389d9-8a6e-4854-a64d-3070f48c2a9a">
     <BuildDependency Project="ModelBloger/ModelBloger.csproj" />
   </Project>

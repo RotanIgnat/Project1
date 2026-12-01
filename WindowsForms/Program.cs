@@ -1,7 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace WindowsForms
@@ -18,11 +15,11 @@ namespace WindowsForms
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                Application.Run(new Form1());
+                CompositionRoot.Run();
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.ToString(), "Критическая ошибка при запуске");
+                MessageBox.Show(ex.ToString(), "Критическая ошибка");
             }
         }
     }
