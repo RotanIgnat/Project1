@@ -63,11 +63,22 @@ namespace Presenter
         private void OnAddRequested(object? sender, EventArgs e)
         {
             var data = _view.GetInputData();
-            if (_model.IdExists(data.Id))
+
+            if (string.IsNullOrWhiteSpace(data.Name) || string.IsNullOrWhiteSpace(data.Platform) || string.IsNullOrWhiteSpace(data.Topic))
             {
-                _view.ShowError($"Блогер с ID {data.Id} уже существует.");
+                _view.ShowError("Заполните все поля.");
                 return;
             }
+            if (data.Subscribers < 0)
+            {
+                _view.ShowError("Подписчики не могут быть отрицательными.");
+                return;
+            }
+
+            // Автогенерация ID
+            var all = _model.GetAllBloggers();
+            data.Id = all.Count > 0 ? all.Max(b => b.Id) + 1 : 1;
+
             _model.AddBlogger(data);
             _view.ShowMessage("Блогер успешно добавлен.");
         }
@@ -78,13 +89,16 @@ namespace Presenter
         private void OnEditRequested(object? sender, EventArgs e)
         {
             var id = _view.GetSelectedId();
-            if (id == null)
+            if (id == null) { _view.ShowError("Выберите блогера для редактирования."); return; }
+
+            var data = _view.GetInputData();
+
+            if (string.IsNullOrWhiteSpace(data.Name) || string.IsNullOrWhiteSpace(data.Platform) || string.IsNullOrWhiteSpace(data.Topic))
             {
-                _view.ShowError("Выберите блогера для редактирования.");
+                _view.ShowError("Заполните все поля.");
                 return;
             }
 
-            var data = _view.GetInputData();
             data.Id = id.Value;
             _model.ChangeBlogger(data);
             _view.ShowMessage("Данные обновлены.");
@@ -102,10 +116,7 @@ namespace Presenter
         /// <summary>
         /// Обработчик запроса на сортировку по подписчикам.
         /// </summary>
-        private void OnSortRequested(object? sender, EventArgs e)
-        {
-            _model.SortSubscribers();
-        }
+        private void OnSortRequested(object? sender, EventArgs e) => _model.SortSubscribers();
 
         /// <summary>
         /// Обработчик запроса на сортировку с приоритетом платформы.
@@ -138,10 +149,7 @@ namespace Presenter
         /// <summary>
         /// Обновляет список блогеров в View.
         /// </summary>
-        private void UpdateView()
-        {
-            _view.ShowBloggers(_model.ReadTable(), _model.GetCurrentFilter());
-        }
+        private void UpdateView() => _view.ShowBloggers(_model.ReadTable(), _model.GetCurrentFilter());
 
         /// <summary>
         /// Обновляет список доступных платформ в View.

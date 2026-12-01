@@ -1,17 +1,19 @@
 ﻿using System;
+using Presenter;
 
 namespace ConsoleApp
 {
     internal class Program
     {
-        /// <summary>
-        /// Главная точка входа для консольного приложения.
-        /// </summary>
         static void Main(string[] args)
         {
             try
             {
-                CompositionRoot.Run();
+                // Передаем фабрику создания консоли и делегат для запуска цикла
+                CompositionRoot.Run(
+                    () => new ConsoleView(),
+                    (view) => ((ConsoleView)view).RunMainLoop()
+                );
             }
             catch (Exception ex)
             {
