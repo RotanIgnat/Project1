@@ -4,19 +4,11 @@ using Shared;
 
 namespace Presenter
 {
-    /// <summary>
-    /// Презентер, связывающий View и Model.
-    /// </summary>
     public class BloggerPresenter
     {
         private readonly IView _view;
         private readonly IModel _model;
 
-        /// <summary>
-        /// Конструктор с внедрением зависимостей.
-        /// </summary>
-        /// <param name="view">Представление.</param>
-        /// <param name="model">Бизнес-логика.</param>
         public BloggerPresenter(IView view, IModel model)
         {
             _view = view;
@@ -35,35 +27,31 @@ namespace Presenter
         }
 
         /// <summary>
-        /// Инициализация при запуске.
+        /// Инициализация. Просим Модель загрузить данные. Она выстрелит событием.
         /// </summary>
         public void Initialize()
         {
             UpdatePlatforms();
-            UpdateView();
+            _model.LoadData();
         }
 
         /// <summary>
-        /// Обработчик события изменения данных в Model.
+        /// Единственное место, где Презентер получает данные для отображения.
         /// </summary>
-        private void OnDataChanged(object? sender, EventArgs e)
+        private void OnDataChanged(object? sender, BloggerEventArgs e)
         {
             UpdatePlatforms();
-            UpdateView();
+            _view.ShowBloggers(e.UpdatedList, e.CurrentFilter);
         }
 
         /// <summary>
-        /// Обработчик запроса на загрузку данных.
+        /// По кнопке "Обновить" просто просим Модель перезагрузить данные.
         /// </summary>
-        private void OnLoadRequested(object? sender, EventArgs e) => UpdateView();
+        private void OnLoadRequested(object? sender, EventArgs e) => _model.LoadData();
 
-        /// <summary>
-        /// Обработчик запроса на добавление блогера.
-        /// </summary>
         private void OnAddRequested(object? sender, EventArgs e)
         {
             var data = _view.GetInputData();
-
             if (string.IsNullOrWhiteSpace(data.Name) || string.IsNullOrWhiteSpace(data.Platform) || string.IsNullOrWhiteSpace(data.Topic))
             {
                 _view.ShowError("Заполните все поля.");
@@ -75,7 +63,6 @@ namespace Presenter
                 return;
             }
 
-            // Автогенерация ID
             var all = _model.GetAllBloggers();
             data.Id = all.Count > 0 ? all.Max(b => b.Id) + 1 : 1;
 
@@ -83,16 +70,12 @@ namespace Presenter
             _view.ShowMessage("Блогер успешно добавлен.");
         }
 
-        /// <summary>
-        /// Обработчик запроса на изменение блогера.
-        /// </summary>
         private void OnEditRequested(object? sender, EventArgs e)
         {
             var id = _view.GetSelectedId();
             if (id == null) { _view.ShowError("Выберите блогера для редактирования."); return; }
 
             var data = _view.GetInputData();
-
             if (string.IsNullOrWhiteSpace(data.Name) || string.IsNullOrWhiteSpace(data.Platform) || string.IsNullOrWhiteSpace(data.Topic))
             {
                 _view.ShowError("Заполните все поля.");
@@ -104,41 +87,26 @@ namespace Presenter
             _view.ShowMessage("Данные обновлены.");
         }
 
-        /// <summary>
-        /// Обработчик запроса на удаление блогера.
-        /// </summary>
         private void OnDeleteRequested(object? sender, int id)
         {
             _model.RemoveBlogger(id);
             _view.ShowMessage("Блогер удален.");
         }
 
-        /// <summary>
-        /// Обработчик запроса на сортировку по подписчикам.
-        /// </summary>
         private void OnSortRequested(object? sender, EventArgs e) => _model.SortSubscribers();
 
-        /// <summary>
-        /// Обработчик запроса на сортировку с приоритетом платформы.
-        /// </summary>
         private void OnSortWithPriorityRequested(object? sender, string platform)
         {
             if (string.IsNullOrEmpty(platform)) { _view.ShowError("Выберите платформу."); return; }
             _model.SortSubscribersWithPlatformPriority(platform);
         }
 
-        /// <summary>
-        /// Обработчик запроса на фильтрацию по платформе.
-        /// </summary>
         private void OnFilterRequested(object? sender, string platform)
         {
             if (string.IsNullOrEmpty(platform)) { _view.ShowError("Выберите платформу."); return; }
             _model.FilterByPlatform(platform);
         }
 
-        /// <summary>
-        /// Обработчик запроса на подсчет суммы подписчиков.
-        /// </summary>
         private void OnSumRequested(object? sender, string platform)
         {
             if (string.IsNullOrEmpty(platform)) { _view.ShowError("Выберите платформу."); return; }
@@ -147,12 +115,7 @@ namespace Presenter
         }
 
         /// <summary>
-        /// Обновляет список блогеров в View.
-        /// </summary>
-        private void UpdateView() => _view.ShowBloggers(_model.ReadTable(), _model.GetCurrentFilter());
-
-        /// <summary>
-        /// Обновляет список доступных платформ в View.
+        /// Обновляет список платформ (справочные данные).
         /// </summary>
         private void UpdatePlatforms()
         {
